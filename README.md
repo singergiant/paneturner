@@ -6,7 +6,7 @@
 - **How:** A tiny Android app sends encrypted camera frames to a Docker server on your LAN. The server runs pose detection (MoveNet) and sends gesture events to Home Assistant to flip pages.
 
 > [!IMPORTANT]
-> **Early version.** The gesture rules have been tested on one Gen 1 Mirror by one person. The encrypted transport has passed automated tests and Android 6 emulator runs, [not yet on a real Mirror](#what-has-been-tested). Feedback from other setups is welcome.
+> **Early version.** Paneturner—including the encrypted link—is running on one Gen 1 Mirror with one person ([see what has been tested](#what-has-been-tested)). Feedback from other homes and setups is welcome.
 
 ## Gestures
 
@@ -172,8 +172,7 @@ python -m pytest
 | Area | Status |
 |---|---|
 | Gesture rules | Live trials on one Gen 1 Mirror with one person, plus 200× randomized noisy runs per case in `server/tests/`. |
-| Mirror camera capture | On that Gen 1 Mirror (pre-encryption build). |
-| Encrypted link | Automated tests (including Java `Link.java` against Python server) and full app on Android 6 emulator. **Not yet on a real Mirror.** |
+| Mirror app & encrypted link | Running live on that Gen 1 Mirror (`v0.1.1`), plus automated Java-vs-Python link tests and Android 6 emulator reboot tests. |
 | Home Assistant package | Fresh Home Assistant 2026.11.3 with a mock `glass_panes` integration. |
 | **Untested / limited** | Multiple people in view, children, seated use, other mirrors; very dim rooms (presence works, wrists drop out). |
 
