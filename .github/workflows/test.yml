@@ -18,7 +18,8 @@ jobs:
         working-directory: server
       - run: ruff check paneturner tests
         working-directory: server
-      - run: python -c "import glob, yaml; L = type('L', (yaml.SafeLoader,), {}); L.add_constructor('!secret', lambda l, n: l.construct_scalar(n)); [yaml.load(open(p, encoding='utf8'), Loader=L) for p in glob.glob('home-assistant/*.yaml')]"
+      - run: |
+          python -c "import glob, yaml; L = type('L', (yaml.SafeLoader,), {}); L.add_constructor('!secret', lambda l, n: l.construct_scalar(n)); [yaml.load(open(p, encoding='utf8'), Loader=L) for p in glob.glob('home-assistant/*.yaml')]"
       - run: python -m pytest -q
         working-directory: server
       - run: docker build -t paneturner server
