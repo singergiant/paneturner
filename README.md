@@ -1,6 +1,10 @@
 <p align="center"><img src="docs/images/banner.svg" alt="Paneturner: improved gesture control for your smart mirror" width="100%"></p>
 
-**Paneturner** lets you swipe through the pages of a smart mirror by moving your hand, without touching anything. It was made for the Lululemon Studio Mirror (Gen 1) running [Lemon Glass Panes](https://github.com/git-nimrod/glass-panes) with Home Assistant. A small app on the mirror sends camera pictures to a server in your own home. The server finds your shoulders and wrists, recognizes the gesture and turns the page.
+**Paneturner** lets you swipe through the pages of a smart mirror by moving your hand, without touching anything. It was made to improve upon the gestures in [Lemon Glass Panes](https://github.com/git-nimrod/glass-panes), the software that gives the Lululemon Studio Mirror (Gen 1) a new life with Home Assistant.
+
+**Why?** Lemon Glass Panes has swipes built in, and they run entirely on the mirror. They look for movement, though, and on our Mirror many swipes were missed, or the arm on its way back turned the page back. Paneturner looks at where your shoulders and wrists are instead, and leaves that work to a computer with more power. Everything else stays Lemon Glass Panes: Paneturner only replaces the gestures. If the built-in swipes work well for you, you do not need this.
+
+**How?** A small app on the mirror sends camera pictures to a server in your own home. The server finds your shoulders and wrists, recognizes the gesture and turns the page.
 
 > [!IMPORTANT]
 > **This is an early version.** The gesture rules have been used on one Mirror by one person. The encrypted connection in this version is newer: it has been tested on a PC and in an Android 6 emulator, [not yet on a real Mirror](#what-has-been-tested). Reports from other homes are very welcome.
