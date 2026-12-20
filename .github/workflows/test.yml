@@ -1,0 +1,30 @@
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements.txt pytest
+        working-directory: server
+      - run: python -m pytest -q
+        working-directory: server
+      - run: docker build -t paneturner server
+      - run: docker run --rm paneturner python -c "from paneturner.pose import Model; import numpy as np; print(Model('/app/movenet.tflite')(np.zeros((192, 192, 3), 'uint8')).shape)"
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-23" "build-tools;35.0.0" > /dev/null
+      - run: bash mirror-app/build.sh

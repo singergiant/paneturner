@@ -1,0 +1,10 @@
+.env
+*.jks
+*.keystore
+*.pass
+build/
+__pycache__/
+.pytest_cache/
+.venv/
+numbers*.json
+*.tflite

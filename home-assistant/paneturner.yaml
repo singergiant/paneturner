@@ -1,0 +1,268 @@
+# Paneturner for Home Assistant: settings, page turning, gesture log and page labels.
+#
+# 1. Copy this file to <config>/packages/paneturner.yaml
+# 2. In configuration.yaml:
+#        homeassistant:
+#          packages: !include_dir_named packages
+# 3. In secrets.yaml (a long random name; whoever knows it can send gestures from your network):
+#        paneturner_webhook: paneturner-0123456789abcdef...
+# 4. Restart Home Assistant.
+#
+# Is your display not called "mirror" in Lemon Glass Panes? Then replace, in this whole file:
+#    select.glass_panes_mirror   with the select entity that shows its current pane
+#    display: mirror             with its id
+
+input_select:
+  paneturner_gesture:
+    name: Paneturner gesture
+    icon: mdi:gesture-swipe
+    options: [Swipe, Raise hand, Swipe or raise hand, "Off"]
+  paneturner_hand:
+    name: Paneturner hand
+    icon: mdi:hand-back-right
+    options: [Either hand, Right hand, Left hand]
+  paneturner_direction:
+    name: Paneturner swipe direction
+    icon: mdi:swap-horizontal
+    options: ["Left is next, right is previous", "Right is next, left is previous"]
+  # The panes to choose from are filled in by the automation "Paneturner - keep pages".
+  paneturner_page_1:
+    name: Paneturner page 1
+    icon: mdi:numeric-1-box-outline
+    options: [Not used]
+  paneturner_page_2:
+    name: Paneturner page 2
+    icon: mdi:numeric-2-box-outline
+    options: [Not used]
+  paneturner_page_3:
+    name: Paneturner page 3
+    icon: mdi:numeric-3-box-outline
+    options: [Not used]
+  paneturner_page_4:
+    name: Paneturner page 4
+    icon: mdi:numeric-4-box-outline
+    options: [Not used]
+  paneturner_page_5:
+    name: Paneturner page 5
+    icon: mdi:numeric-5-box-outline
+    options: [Not used]
+  paneturner_page_6:
+    name: Paneturner page 6
+    icon: mdi:numeric-6-box-outline
+    options: [Not used]
+
+input_number:
+  paneturner_pause:
+    name: Paneturner pause between pages
+    icon: mdi:timer-outline
+    min: 0
+    max: 5
+    step: 0.5
+    unit_of_measurement: s
+
+input_text:
+  # Remembers the page choices: a restart of Home Assistant would otherwise forget them.
+  paneturner_saved_pages:
+    name: Paneturner saved pages
+    icon: mdi:content-save-outline
+    max: 255
+  paneturner_last_gesture:
+    name: Paneturner last gesture
+    icon: mdi:history
+    max: 120
+
+input_boolean:
+  paneturner_someone_there:
+    name: Paneturner someone there
+    icon: mdi:account-eye
+
+template:
+  - sensor:
+      # The chosen pages in order, each once, without empty spots.
+      - name: Paneturner page list
+        unique_id: paneturner_page_list
+        icon: mdi:format-list-numbered
+        state: "{{ 'ready' if state_attr('select.glass_panes_mirror', 'options') else 'mirror not found' }}"
+        attributes:
+          pages: >-
+            {% set ns = namespace(pages=[]) %}
+            {% for n in range(1, 7) %}
+              {% set p = states('input_select.paneturner_page_' ~ n) %}
+              {% if p not in ['Not used', 'unknown', 'unavailable'] and p not in ns.pages %}{% set ns.pages = ns.pages + [p] %}{% endif %}
+            {% endfor %}
+            {{ ns.pages }}
+      # Like turning a paper page: the page that lies on the right comes in when you swipe to the left.
+      - name: Paneturner left label
+        unique_id: paneturner_left_label
+        icon: mdi:arrow-left
+        state: &label >-
+          {% set side = 'right' if 'right' in this.entity_id else 'left' %}
+          {% set pages = state_attr('sensor.paneturner_page_list', 'pages') or [] %}
+          {% set gesture = states('input_select.paneturner_gesture') %}
+          {% set now_on = states('select.glass_panes_mirror') %}
+          {% set next_side = 'left' if states('input_select.paneturner_direction').startswith('Right') else 'right' %}
+          {% if gesture == 'Off' or pages | length == 0 or pages == [now_on] or (gesture == 'Raise hand' and side == 'left') %}{{ '\u200b' }}
+          {% else %}
+            {% set step = 1 if side == next_side or gesture == 'Raise hand' else -1 %}
+            {% set page = pages[(pages.index(now_on) + step) % (pages | length)] if now_on in pages else pages[0] %}
+            {% set name = page | replace('_', ' ') | title %}
+            {{ 'Raise hand: ' ~ name if gesture == 'Raise hand' else '← ' ~ name if side == 'left' else name ~ ' →' }}
+          {% endif %}
+      - name: Paneturner right label
+        unique_id: paneturner_right_label
+        icon: mdi:arrow-right
+        state: *label
+
+script:
+  paneturner_change_page:
+    alias: Paneturner - change page
+    icon: mdi:page-next-outline
+    mode: queued
+    max: 3
+    fields:
+      direction:
+        name: Direction
+        required: true
+        selector: {select: {options: [next, previous]}}
+    sequence:
+      - variables:
+          pages: "{{ state_attr('sensor.paneturner_page_list', 'pages') or [] }}"
+          now_on: "{{ states('select.glass_panes_mirror') }}"
+      - condition: template
+        value_template: "{{ pages | length > 0 }}"
+      - action: glass_panes.show_pane
+        data:
+          display: mirror
+          pane: >-
+            {{ pages[(pages.index(now_on) + (-1 if direction == 'previous' else 1)) % (pages | length)]
+               if now_on in pages else pages[0] }}
+
+automation:
+  - id: paneturner_gesture
+    alias: Paneturner - gesture
+    description: The gesture server saw something. What counts is set on the Paneturner dashboard.
+    mode: queued
+    triggers:
+      - trigger: webhook
+        webhook_id: !secret paneturner_webhook
+        allowed_methods: [POST]
+        local_only: true
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.json is defined and trigger.json.event in ['raise', 'swipe', 'note'] }}"
+    actions:
+      - variables:
+          kind: "{{ trigger.json.event }}"
+          hand: "{{ trigger.json.hand | default('') }}"
+          way: "{{ trigger.json.direction | default('') }}"
+          since: "{{ as_timestamp(now()) - as_timestamp(state_attr('script.paneturner_change_page', 'last_triggered'), 0) }}"
+      - variables:
+          why: >-
+            {% set g = states('input_select.paneturner_gesture') %}
+            {% set h = states('input_select.paneturner_hand') %}
+            {% if kind == 'note' %}{{ trigger.json.reason | default('') }}
+            {% elif g == 'Off' %}gestures are off
+            {% elif (kind == 'swipe' and g == 'Raise hand') or (kind == 'raise' and g == 'Swipe') %}this gesture is not selected
+            {% elif h in ['Right hand', 'Left hand'] and h.split(' ')[0] | lower != hand %}this hand is not selected
+            {% elif since < [states('input_number.paneturner_pause') | float(0), 1 if g == 'Swipe or raise hand' else 0] | max %}too soon after the last one
+            {% else %}ok{% endif %}
+      - action: input_text.set_value
+        target: {entity_id: input_text.paneturner_last_gesture}
+        data:
+          value: >-
+            {{ ('Swipe ' ~ way if kind == 'swipe' else 'Hand raised' if kind == 'raise' else 'Possible swipe') ~ ', ' ~ hand ~ ' hand, '
+               ~ now().strftime('%H:%M:%S') ~ ': ' ~ ('counted' if why == 'ok' else 'not counted, ' ~ why) }}
+      - condition: template
+        value_template: "{{ why == 'ok' }}"
+      # For your own automations: trigger on the event paneturner_gesture.
+      - event: paneturner_gesture
+        event_data:
+          gesture: "{{ kind }}"
+          hand: "{{ hand }}"
+          direction: "{{ way }}"
+      - action: script.paneturner_change_page
+        data:
+          direction: >-
+            {% set reversed = states('input_select.paneturner_direction').startswith('Right') %}
+            {{ 'previous' if kind == 'swipe' and (way == 'right') != reversed else 'next' }}
+
+  - id: paneturner_presence
+    alias: Paneturner - someone there
+    mode: queued
+    triggers:
+      - trigger: webhook
+        webhook_id: !secret paneturner_webhook
+        allowed_methods: [POST]
+        local_only: true
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.json is defined and trigger.json.event == 'presence' }}"
+    actions:
+      - action: "input_boolean.turn_{{ 'on' if trigger.json.on else 'off' }}"
+        target: {entity_id: input_boolean.paneturner_someone_there}
+
+  - id: paneturner_keep_pages
+    alias: Paneturner - keep pages
+    description: Offers the mirror's panes in the page choices and puts the saved choices back, also after a restart.
+    mode: queued
+    triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: state
+        entity_id: select.glass_panes_mirror
+        attribute: options
+    variables:
+      panes: "{{ (state_attr('select.glass_panes_mirror', 'options') or []) | reject('in', ['house', 'mirror', 'video']) | list }}"
+      saved: >-
+        {% set s = states('input_text.paneturner_saved_pages') %}
+        {{ s.split(',') if ',' in s else (panes + [''] * 6)[:6] }}
+    conditions:
+      - condition: template
+        value_template: "{{ panes | length > 0 }}"
+    actions:
+      - action: input_select.set_options
+        target:
+          entity_id: &pages
+            - input_select.paneturner_page_1
+            - input_select.paneturner_page_2
+            - input_select.paneturner_page_3
+            - input_select.paneturner_page_4
+            - input_select.paneturner_page_5
+            - input_select.paneturner_page_6
+        data:
+          options: "{{ ['Not used'] + panes }}"
+      - repeat:
+          count: 6
+          sequence:
+            - action: input_select.select_option
+              target:
+                entity_id: "input_select.paneturner_page_{{ repeat.index }}"
+              data:
+                option: "{{ saved[repeat.index - 1] if saved[repeat.index - 1] in panes else 'Not used' }}"
+      - if: "{{ ',' not in states('input_text.paneturner_saved_pages') }}"
+        then:
+          - action: input_text.set_value
+            target: {entity_id: input_text.paneturner_saved_pages}
+            data: {value: "{{ saved | join(',') }}"}
+      - delay: 1       # so that "save pages" can tell these changes from yours
+
+  - id: paneturner_save_pages
+    alias: Paneturner - save pages
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: *pages
+        to: null
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ trigger.from_state is not none and (trigger.to_state.context.user_id is not none
+             or state_attr('automation.paneturner_keep_pages', 'current') == 0) }}
+    actions:
+      - action: input_text.set_value
+        target: {entity_id: input_text.paneturner_saved_pages}
+        data:
+          value: >-
+            {% set ns = namespace(all=[]) %}
+            {% for n in range(1, 7) %}{% set ns.all = ns.all + [states('input_select.paneturner_page_' ~ n) | replace('Not used', '')] %}{% endfor %}
+            {{ ns.all | join(',') }}

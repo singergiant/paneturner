@@ -1,0 +1,65 @@
+# The settings page. In Home Assistant: Settings > Dashboards > Add dashboard > New dashboard from scratch,
+# open it, then Edit > three dots > Raw configuration editor, and paste this whole file.
+views:
+  - title: Paneturner
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Gesture
+            icon: mdi:gesture-swipe
+          - type: entities
+            entities:
+              - {entity: input_select.paneturner_gesture, name: Gesture}
+              - {entity: input_select.paneturner_hand, name: Which hand}
+              - {entity: input_select.paneturner_direction, name: Swipe direction}
+              - {entity: input_number.paneturner_pause, name: Pause between pages}
+          - type: markdown
+            content: |-
+              **Swipe:** sweep a hand across your body at waist height or higher, then let it drop.
+
+              **Raise hand:** lift a hand above your shoulder, then lower it. Always goes to the next page.
+          - type: entities
+            entities:
+              - {type: simple-entity, entity: input_text.paneturner_last_gesture, name: Last gesture}
+              - {type: simple-entity, entity: input_boolean.paneturner_someone_there, name: Someone there}
+              - {type: simple-entity, entity: select.glass_panes_mirror, name: Showing now}
+      - type: grid
+        cards:
+          - type: heading
+            heading: Try it
+            icon: mdi:play-circle-outline
+          - type: horizontal-stack
+            cards:
+              - type: button
+                name: Previous
+                icon: mdi:chevron-left
+                show_state: false
+                tap_action: {action: perform-action, perform_action: script.paneturner_change_page, data: {direction: previous}}
+              - type: button
+                name: Next
+                icon: mdi:chevron-right
+                show_state: false
+                tap_action: {action: perform-action, perform_action: script.paneturner_change_page, data: {direction: next}}
+          - type: heading
+            heading: Pages, in order
+            icon: mdi:page-layout-body
+          - type: entities
+            entities:
+              - {entity: input_select.paneturner_page_1, name: Page 1}
+              - {entity: input_select.paneturner_page_2, name: Page 2}
+              - {entity: input_select.paneturner_page_3, name: Page 3}
+              - {entity: input_select.paneturner_page_4, name: Page 4}
+              - {entity: input_select.paneturner_page_5, name: Page 5}
+              - {entity: input_select.paneturner_page_6, name: Page 6}
+      - type: grid
+        cards:
+          - type: heading
+            heading: Gesture log
+            icon: mdi:format-list-bulleted
+          - type: logbook
+            target: {entity_id: [input_text.paneturner_last_gesture]}
+            hours_to_show: 24
+            grid_options: {rows: 8}

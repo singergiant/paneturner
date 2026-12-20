@@ -1,0 +1,17 @@
+name: paneturner
+services:
+  paneturner:
+    build: .
+    container_name: paneturner
+    restart: unless-stopped
+    env_file: .env
+    # The address of this server on your home network. Never forward this port to the internet.
+    ports: ["${PANETURNER_BIND:?set PANETURNER_BIND in .env}:18097:18097"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 400m
+    pids_limit: 64
+    cpus: 1.0
+    logging: {driver: json-file, options: {max-size: 1m, max-file: "3"}}
