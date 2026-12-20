@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Builds build/paneturner.apk with nothing but a JDK (17 or newer) and the Android SDK; no Gradle.
-# Needs: sdkmanager "platforms;android-23" "build-tools;35.0.0", and ANDROID_HOME pointing at the SDK.
-# Signing: set PANETURNER_KEYSTORE and PANETURNER_KEYSTORE_PASS_FILE, or a key of your own is made in build/.
-# Android only installs an update when it is signed with the same key as before, so keep yours.
+# Builds and signs build/paneturner.apk using JDK 17+ and Android SDK (no Gradle).
+# Requires: sdkmanager "platforms;android-23" "build-tools;35.0.0" and ANDROID_HOME set.
+# Signing: set PANETURNER_KEYSTORE + PANETURNER_KEYSTORE_PASS_FILE, or a new key is generated in build/.
+# Keep your signing key: Android requires the same key for in-place upgrades.
 set -euo pipefail
 cd "$(dirname "$0")"
 : "${ANDROID_HOME:?set ANDROID_HOME to your Android SDK folder}"

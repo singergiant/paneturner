@@ -1,16 +1,17 @@
-# Paneturner for Home Assistant: settings, page turning, gesture log and page labels.
+# Paneturner Home Assistant package: gesture settings, page switching, gesture log, and page labels.
 #
-# 1. Copy this file to <config>/packages/paneturner.yaml
-# 2. In configuration.yaml:
+# Setup:
+#   1. Copy to <config>/packages/paneturner.yaml
+#   2. Enable packages in configuration.yaml:
 #        homeassistant:
 #          packages: !include_dir_named packages
-# 3. In secrets.yaml (a long random name; whoever knows it can send gestures from your network):
-#        paneturner_webhook: paneturner-0123456789abcdef...
-# 4. Restart Home Assistant.
+#   3. Add a random secret webhook ID in secrets.yaml (e.g. openssl rand -hex 16):
+#        paneturner_webhook: paneturner-<your-random-hex>
+#   4. Restart Home Assistant.
 #
-# Is your display not called "mirror" in Lemon Glass Panes? Then replace, in this whole file:
-#    select.glass_panes_mirror   with the select entity that shows its current pane
-#    display: mirror             with its id
+# Using a Lemon Glass Panes display ID other than "mirror"? Replace across this file:
+#   select.glass_panes_mirror -> select.glass_panes_<your-id>
+#   display: mirror           -> display: <your-id>
 
 input_select:
   paneturner_gesture:
@@ -141,7 +142,7 @@ script:
 automation:
   - id: paneturner_gesture
     alias: Paneturner - gesture
-    description: The gesture server saw something. What counts is set on the Paneturner dashboard.
+    description: Handles incoming gesture webhooks, applies dashboard filters, logs results, and turns pages.
     mode: queued
     triggers:
       - trigger: webhook
@@ -204,7 +205,7 @@ automation:
 
   - id: paneturner_keep_pages
     alias: Paneturner - keep pages
-    description: Offers the mirror's panes in the page choices and puts the saved choices back, also after a restart.
+    description: Syncs available Lemon Glass Panes into the page pickers and restores saved choices after restarts.
     mode: queued
     triggers:
       - trigger: homeassistant

@@ -1,6 +1,6 @@
 # Third-party parts
 
-**Lemon Glass Panes** (https://github.com/git-nimrod/glass-panes). The crop and sampling maths in `server/paneturner/pose.py` follow its `PoseLogic`. MIT License:
+**[Lemon Glass Panes](https://github.com/git-nimrod/glass-panes)** — crop and sampling math in [`server/paneturner/pose.py`](server/paneturner/pose.py) follows its `PoseLogic` (MIT License):
 
 > MIT License
 > 
@@ -24,4 +24,4 @@
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
 
-**MoveNet SinglePose Lightning** by Google (https://www.kaggle.com/models/google/movenet). Not included here; the server's Dockerfile downloads it. Apache License 2.0.
+**[MoveNet SinglePose Lightning](https://www.kaggle.com/models/google/movenet)** by Google (Apache License 2.0) — not bundled; downloaded and SHA-256 verified by [`server/Dockerfile`](server/Dockerfile).

@@ -1,27 +1,26 @@
 <p align="center"><img src="docs/images/banner.svg" alt="Paneturner: improved gesture control for your smart mirror" width="100%"></p>
 
-**Paneturner** lets you swipe through the pages of a smart mirror by moving your hand, without touching anything. It was made to improve upon the gestures in [Lemon Glass Panes](https://github.com/git-nimrod/glass-panes), the software that gives the Lululemon Studio Mirror (Gen 1) a new life with Home Assistant.
+**Paneturner** adds touch-free hand gestures to smart mirrors running [Lemon Glass Panes](https://github.com/git-nimrod/glass-panes) and Home Assistant.
 
-**Why?** Lemon Glass Panes has swipes built in, and they run entirely on the mirror. They look for movement, though, and on our Mirror many swipes were missed, or the arm on its way back turned the page back. Paneturner looks at where your shoulders and wrists are instead, and leaves that work to a computer with more power. Everything else stays Lemon Glass Panes: Paneturner only replaces the gestures. If the built-in swipes work well for you, you do not need this.
-
-**How?** A small app on the mirror sends camera pictures to a server in your own home. The server finds your shoulders and wrists, recognizes the gesture and turns the page.
+- **Why:** Lemon Glass Panes' built-in swipes run on the mirror itself and track raw motion. On our Gen 1 Lululemon Studio Mirror, many swipes were missed or reversed by the returning arm. Paneturner tracks your shoulders and wrists on a home server instead—everything else stays Lemon Glass Panes. If the built-in swipes already work well for you, you don't need this.
+- **How:** A tiny Android app sends encrypted camera frames to a Docker server on your LAN. The server runs pose detection (MoveNet) and sends gesture events to Home Assistant to flip pages.
 
 > [!IMPORTANT]
-> **This is an early version.** The gesture rules have been used on one Mirror by one person. The encrypted connection in this version is newer: it has been tested on a PC and in an Android 6 emulator, [not yet on a real Mirror](#what-has-been-tested). Reports from other homes are very welcome.
+> **Early version.** The gesture rules have been tested on one Gen 1 Mirror by one person. The encrypted transport has passed automated tests and Android 6 emulator runs, [not yet on a real Mirror](#what-has-been-tested). Feedback from other setups is welcome.
 
-## The gestures
+## Gestures
 
 <p align="center"><img src="docs/images/gestures.svg" alt="Swipe left for the next page, swipe right for the previous page, or raise a hand for the next page" width="100%"></p>
 
 - **Either hand works in both directions**, at waist height or higher.
-- **Let your hand drop between two gestures.** That is how Paneturner knows you are done, so your returning arm does not turn the page back.
-- You choose what counts: swipe, raise hand, both or neither; which hand; and which direction means "next".
+- **Drop your hand between gestures** so your returning arm doesn't flip the page back.
+- **Configurable in Home Assistant:** choose swipe, raise hand, both, or off; which hand counts; and which direction means "next".
 
-## Settings in Home Assistant
+## Home Assistant dashboard
 
 <p align="center"><img src="docs/images/settings.png" alt="The settings page in Home Assistant: gesture, hand, direction, page order, try-it buttons and a gesture log" width="100%"></p>
 
-The **gesture log** shows everything the camera recognized and, when a gesture did not count, why. Optional labels at the bottom of each page show which page lies on each side, like pages in a book:
+The **gesture log** shows every recognized gesture and why ignored movements didn't count. Optional bottom labels show the neighboring pages like a book:
 
 <p align="center"><img src="docs/images/pages.svg" alt="Three example pages with the neighbouring page named at the bottom left and right" width="100%"></p>
 
@@ -29,86 +28,83 @@ The **gesture log** shows everything the camera recognized and, when a gesture d
 
 <p align="center"><img src="docs/images/how-it-works.svg" alt="The mirror app sends encrypted pictures to your home server, the server tells Home Assistant about a gesture, and Home Assistant changes the page" width="100%"></p>
 
-More detail, including how to add a gesture of your own: [docs/how-it-works.md](docs/how-it-works.md).
+See [docs/how-it-works.md](docs/how-it-works.md) for architecture details, rule tuning, and adding custom gestures.
 
 ### Privacy
 
-This puts a camera in your home to work, so here is exactly what happens:
+- **Local only:** frames travel from the mirror to your home server—no cloud, no accounts.
+- **Mutually authenticated & encrypted:** the mirror sends nothing until the server proves it holds your key; all frames use AES-256-GCM.
+- **No images saved:** every frame is discarded right after inference.
+- **Minimal telemetry:** the server holds ~20 minutes of numeric joint coordinates in RAM for debugging; Home Assistant only receives events like `swipe, right hand, left` and `presence: true`.
 
-- Pictures go from the mirror to **your own server** and nowhere else. There is no cloud service and no account.
-- The connection is encrypted, and the mirror sends nothing until the server has proved that it knows your key.
-- Neither side stores pictures. Each one is dropped after one look.
-- The server keeps about 20 minutes of body numbers (such as "left wrist 40 % above the shoulder") in memory, to help with fault finding.
-- Home Assistant only gets messages such as `swipe, right hand, left` and `somebody is there`.
+See [SECURITY.md](SECURITY.md) for the full threat model.
 
-See [SECURITY.md](SECURITY.md) for what is and is not protected.
+## Requirements
 
-## What you need
-
-| | |
+| Component | Requirement |
 |---|---|
-| **Mirror** | A Gen 1 Lululemon Studio Mirror that already runs Lemon Glass Panes. Other Android 6+ displays with a camera may work, but nobody has tried. |
-| **Home Assistant** | 2026.10 or newer, with the Lemon Glass Panes integration. |
-| **A server** | Any always-on 64-bit computer with Docker on the same network. It needs about 400 MB of memory. On an Intel N100, one look takes about 25 ms. |
-| **A computer with `adb`** | Only to install the app, over USB. The mirror must already trust this computer, as it does after flashing. |
+| **Mirror** | Gen 1 Lululemon Studio Mirror running Lemon Glass Panes (other Android 6+ camera displays may work, untested). |
+| **Home Assistant** | 2026.10+ with the Lemon Glass Panes integration. |
+| **Server** | Always-on 64-bit host running Docker on the same LAN (~400 MB RAM; ~25 ms/frame on an Intel N100). |
+| **Computer with `adb`** | Needed once over USB to install and configure the mirror app (mirror must already trust this computer). |
 
 > [!NOTE]
-> **Android lets one app use the camera at a time.** While Paneturner runs, the camera features of Lemon Glass Panes (its own swipes and presence detection) must be off. Paneturner gives you its own "somebody is there" switch instead.
+> **One camera user at a time:** Android only allows one app to hold the camera. Disable Lemon Glass Panes' built-in swipes and presence detection while Paneturner runs; use `input_boolean.paneturner_someone_there` for presence instead.
 
 ## Install
 
 ### 1. Home Assistant
 
-1. Copy [`home-assistant/paneturner.yaml`](home-assistant/paneturner.yaml) to `packages/paneturner.yaml` in your Home Assistant configuration folder.
-2. Make sure `configuration.yaml` loads packages:
+1. Copy [`home-assistant/paneturner.yaml`](home-assistant/paneturner.yaml) to `packages/paneturner.yaml` in your Home Assistant config directory.
+2. Enable packages in `configuration.yaml` (if not already):
    ```yaml
    homeassistant:
      packages: !include_dir_named packages
    ```
-3. Think of a long random name, for example with `openssl rand -hex 16`, and put it in `secrets.yaml`. Treat it like a password.
+3. Generate a secret webhook ID (`openssl rand -hex 16`) and add it to `secrets.yaml`:
    ```yaml
-   paneturner_webhook: paneturner-<your random name>
+   paneturner_webhook: paneturner-<your-random-hex>
    ```
-4. If your display is not called `mirror` in Lemon Glass Panes, replace the name in both `paneturner.yaml` and `dashboard.yaml`. The top of each file says how.
+4. If your Lemon Glass Panes display isn't named `mirror`, update the entity/display IDs in both `paneturner.yaml` and `dashboard.yaml` (see the top of each file).
 5. Restart Home Assistant.
-6. Add the settings page: **Settings > Dashboards > Add dashboard > New dashboard from scratch**. Open it, choose **Edit > ⋮ > Raw configuration editor** and paste [`home-assistant/dashboard.yaml`](home-assistant/dashboard.yaml).
+6. Create the settings dashboard: **Settings > Dashboards > Add dashboard > New dashboard from scratch**, then **Edit > ⋮ > Raw configuration editor** and paste [`home-assistant/dashboard.yaml`](home-assistant/dashboard.yaml).
 
-The **Previous** and **Next** buttons on that page should already work. The first time, the page order is filled with the panes you made yourself.
+The **Previous** and **Next** buttons should work right away, with your custom panes pre-filled in order.
 
-### 2. The server
+### 2. Server
 
 ```bash
 git clone https://github.com/singergiant/paneturner.git
 cd paneturner/server
 cp .env.example .env && chmod 600 .env
-openssl rand -hex 32          # your key
-nano .env                     # fill in the server's address, the key and the webhook address
+openssl rand -hex 32          # generate PANETURNER_KEY
+nano .env                     # set PANETURNER_BIND, PANETURNER_KEY, and PANETURNER_WEBHOOK
 docker compose up -d --build
-docker logs -f paneturner     # should say: waiting for the mirror
+docker logs -f paneturner     # expect: "Paneturner ... is waiting for the mirror"
 ```
 
-The build downloads Google's MoveNet model and checks that it is exactly the file this was tested with. **Do not forward port 18097 to the internet.**
+Set `PANETURNER_WEBHOOK` to `http://<home-assistant-ip>:8123/api/webhook/<your paneturner_webhook>`. Building downloads Google's MoveNet model and verifies its SHA-256. **Never expose port `18097` to the internet.**
 
-### 3. The mirror app
+### 3. Mirror app
 
-1. In Home Assistant, switch **off** `Swipe between panes` and `Presence detection` of your Lemon Glass Panes display.
-2. Get `paneturner.apk` from the [releases](https://github.com/singergiant/paneturner/releases), or [build it yourself](#build-the-app-yourself).
-3. Connect the mirror over USB and run this with your own server address and key:
+1. In Home Assistant, turn **off** `Swipe between panes` and `Presence detection` on your Lemon Glass Panes display.
+2. Download `paneturner.apk` from [Releases](https://github.com/singergiant/paneturner/releases), or [build it yourself](#build-and-test).
+3. Connect the mirror over USB and install/configure it:
    ```bash
    adb install -r -g paneturner.apk
-   adb shell am startservice -n io.github.singergiant.paneturner/.EyeService --es host <server address> --ei port 18097 --es key <your key>
+   adb shell am startservice -n io.github.singergiant.paneturner/.EyeService --es host <server-ip> --ei port 18097 --es key <your-key>
    ```
-   *(Tip: prefix the `am startservice` command with a space in bash/zsh—or clear your shell history afterwards—so the key is not saved in your command history.)*
+   *(Tip: prefix the `am startservice` line with a space in bash/zsh—or clear shell history—so the key isn't saved in history. You can re-run it later with just `--es host` or `--es key` to update one setting.)*
 
-`docker logs paneturner` now says `mirror connected`. Stand where you can see yourself from the hips up, let your arms hang for a second, and swipe. The app remembers its settings and starts again by itself after a power cut.
+`docker logs paneturner` should now print `mirror connected`. Stand where you're visible from the hips up, let your arms hang briefly, and swipe. Settings persist and the app auto-starts after reboots.
 
 ### 4. Page labels (optional)
 
-Add two **Entity value** widgets at the bottom of each pane, one on the left with `sensor.paneturner_left_label` and one on the right with `sensor.paneturner_right_label`.
+Add two **Entity value** widgets at the bottom of each pane: `sensor.paneturner_left_label` on the left and `sensor.paneturner_right_label` on the right.
 
-## Use it for something else
+## Automations and presence
 
-Every gesture that counts also fires the event `paneturner_gesture` in Home Assistant, with `gesture`, `hand` and `direction`:
+Every counted gesture fires the `paneturner_gesture` event with `gesture`, `hand`, and `direction`:
 
 ```yaml
 triggers:
@@ -120,7 +116,7 @@ actions:
     target: {entity_id: light.bedroom}
 ```
 
-`input_boolean.paneturner_someone_there` is on while somebody stands in view and goes off about 20 seconds after they leave. Since Lemon Glass Panes' built-in presence detection must be off, you can use it to dim the display when nobody is around:
+`input_boolean.paneturner_someone_there` stays `on` while someone is in view and turns `off` ~20 seconds after they leave (or if the mirror disconnects). Use it to dim the mirror when the room is empty:
 
 ```yaml
 triggers:
@@ -134,47 +130,56 @@ actions:
 ```
 
 > [!TIP]
-> On a Gen 1 Lululemon Studio Mirror, dim the backlight (`number.glass_panes_mirror_brightness`) rather than switching the screen completely off (`switch.glass_panes_mirror_screen`): cutting the panel on a Gen 1 can wake it with horizontal lines that require a power cycle to clear.
+> On a Gen 1 Lululemon Studio Mirror, dim the backlight (`number.glass_panes_mirror_brightness`) instead of turning off `switch.glass_panes_mirror_screen`—powering off the panel can wake it with horizontal lines that require a hard power cycle.
 
-## When something does not work
+## Troubleshooting
 
-| What you see | What to try |
+| Symptom | What to check |
 |---|---|
-| A swipe does nothing | Look at the gesture log. *Hand had not dropped to the side first*: let your arm hang for a moment. *Person not steady in view*: step closer or farther; your shoulders should fill a fifth to half of the picture's width. Nothing in the log at all: raise your hand a little and move it clearly past the middle of your body. |
-| `wrong key` in the server log | The key in `.env` and the one given to the app differ. Run the `am startservice` line again. |
-| `the camera gave no picture` | Another app is using the camera. Check that presence detection in Lemon Glass Panes is off. |
-| The mirror does not connect | `adb logcat -s Paneturner` on the mirror's side says why. |
-| It never sees anybody | The picture may be lying on its side. Try another value for `PANETURNER_ROTATE` in `.env`, then `docker compose up -d`. |
-| The page changes but the gesture log stays empty | That is not Paneturner. Switch off `Swipe between panes` in Lemon Glass Panes. |
+| Swipe does nothing | Check the **Gesture log**. *Hand had not dropped to the side first*: lower your arm briefly between swipes. *Person not steady in view*: stand so your shoulders span ~20–50% of the frame. Nothing logged at all: lift your hand above waist height and sweep clearly past center. |
+| Works in daylight, misses in dim light | Two-way mirror glass blocks most light. In very dim rooms, MoveNet still spots shoulders (presence works) but wrists blur below threshold. Turn on a room light. |
+| `wrong key` in server log | `.env` key and mirror app key don't match. Re-run `am startservice ... --es key <your-key>`. |
+| `Home Assistant: HTTPError 404` or `403` | `404`: webhook ID mismatch or Home Assistant hasn't loaded `packages/paneturner.yaml`. `403`: `local_only: true` rejected a reverse proxy—point `PANETURNER_WEBHOOK` directly to Home Assistant's LAN IP. |
+| `the camera gave no picture` | Another app holds the camera. Confirm Lemon Glass Panes `Presence detection` is off. |
+| Mirror never connects | Check `adb logcat -s Paneturner` on the mirror. |
+| Never detects anyone | Image may be rotated. Try another `PANETURNER_ROTATE` (`0`, `90`, `180`, `270`) in `.env`, then `docker compose up -d`. |
+| Pages flip but gesture log is empty | Lemon Glass Panes' built-in swipes are still on—disable `Swipe between panes`. |
 
-**Remove it:** `adb uninstall io.github.singergiant.paneturner`, `docker compose down` in the `server` folder, delete the package file and restart Home Assistant. Then switch presence detection in Lemon Glass Panes back on.
+**Uninstall:** run `adb uninstall io.github.singergiant.paneturner`, `docker compose down` in `server/`, remove `packages/paneturner.yaml`, restart Home Assistant, and re-enable Lemon Glass Panes' presence detection.
 
-## Build the app yourself
+## Build and test
 
-You need a JDK (17 or newer) and the Android SDK; no Gradle.
+**Mirror app** (JDK 17+ and Android SDK, no Gradle):
 
 ```bash
 sdkmanager "platforms;android-23" "build-tools;35.0.0"
 ANDROID_HOME=/path/to/sdk bash mirror-app/build.sh
 ```
 
-The script makes a signing key of your own in `mirror-app/build/`. Keep it: Android only accepts updates signed with the same key.
+The first build generates a signing keystore in `mirror-app/build/`. Back it up: Android requires the same signing key for future in-place upgrades.
 
-Run the tests with `cd server && pip install -r requirements.txt pytest && python -m pytest`.
+**Server tests & lint:**
+
+```bash
+cd server
+pip install -r requirements.txt pytest ruff
+ruff check paneturner tests
+python -m pytest
+```
 
 ## What has been tested
 
-| | |
+| Area | Status |
 |---|---|
-| Gesture rules | Live trials during one evening, on one Gen 1 Mirror with one person. The swipe cases in `server/tests` run 200 times each with noise and lost looks. |
-| Mirror app, camera part | On that same Mirror, with the version before encryption. |
-| Encrypted connection | Automatic tests, including the app's own Java code against the server, and the whole app in an Android 6 emulator. **Not yet on a real Mirror.** |
-| Home Assistant package | On a fresh Home Assistant 2026.11.3 with a stand-in for the Lemon Glass Panes integration. |
-| **Not tested** | Several people in view, children, seated use, very dark rooms, other mirrors. |
+| Gesture rules | Live trials on one Gen 1 Mirror with one person, plus 200× randomized noisy runs per case in `server/tests/`. |
+| Mirror camera capture | On that Gen 1 Mirror (pre-encryption build). |
+| Encrypted link | Automated tests (including Java `Link.java` against Python server) and full app on Android 6 emulator. **Not yet on a real Mirror.** |
+| Home Assistant package | Fresh Home Assistant 2026.11.3 with a mock `glass_panes` integration. |
+| **Untested / limited** | Multiple people in view, children, seated use, other mirrors; very dim rooms (presence works, wrists drop out). |
 
-## Thanks
+## Credits
 
-- [Lemon Glass Panes](https://github.com/git-nimrod/glass-panes) by git-nimrod and contributors, which makes the Mirror useful again. Paneturner is a separate project and is not part of it. The way pictures are cropped around a person follows its code (MIT).
-- [MoveNet](https://www.kaggle.com/models/google/movenet) by Google (Apache License 2.0).
+- [Lemon Glass Panes](https://github.com/git-nimrod/glass-panes) by git-nimrod and contributors (MIT)—Paneturner is an independent companion project; `pose.py` cropping/sampling follows its `PoseLogic`.
+- [MoveNet](https://www.kaggle.com/models/google/movenet) by Google (Apache 2.0).
 
-Not connected with or endorsed by lululemon. Paneturner is [MIT licensed](LICENSE).
+Not affiliated with or endorsed by lululemon. Licensed under the [MIT License](LICENSE).
