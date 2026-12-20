@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 FROM python:3.12-slim
 WORKDIR /app
 # MoveNet SinglePose Lightning (int8, version 4) by Google, Apache License 2.0. Downloaded from Google when you build,

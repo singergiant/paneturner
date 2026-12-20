@@ -12,13 +12,18 @@ mkdir -p build
 keystore="${PANETURNER_KEYSTORE:-build/own.jks}"
 pass="${PANETURNER_KEYSTORE_PASS_FILE:-build/own.pass}"
 if [ ! -f "$keystore" ]; then
-  (umask 077; head -c 24 /dev/urandom | base64 | tr -d '\n' > "$pass")
-  keytool -genkeypair -keystore "$keystore" -alias paneturner -keyalg RSA -keysize 3072 -validity 10000 \
-    -dname CN=paneturner -storetype PKCS12 -storepass:file "$pass"
+  (
+    umask 077
+    if [ ! -f "$pass" ]; then
+      head -c 24 /dev/urandom | base64 | tr -d '\n' > "$pass"
+    fi
+    keytool -genkeypair -keystore "$keystore" -alias paneturner -keyalg RSA -keysize 3072 -validity 10000 \
+      -dname CN=paneturner -storetype PKCS12 -storepass:file "$pass"
+  )
 fi
 rm -rf build/apk
 mkdir -p build/apk/classes
-javac -nowarn -Xlint:-options --release 8 -cp "$android" -d build/apk/classes src/io/github/singergiant/paneturner/*.java
+javac -Xlint:-options --release 8 -cp "$android" -d build/apk/classes src/io/github/singergiant/paneturner/*.java
 # shellcheck disable=SC2046
 java -cp "$tools/lib/d8.jar" com.android.tools.r8.D8 --release --min-api 23 --lib "$android" --output build/apk \
   $(find build/apk/classes -name '*.class')

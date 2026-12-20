@@ -8,6 +8,7 @@ import struct
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -51,7 +52,10 @@ class Teller(threading.Thread):
                     with urllib.request.urlopen(request, timeout=3) as answer:
                         answer.read()
                     break
-                except Exception as e:              # the name only: the full text could hold the secret address
+                except urllib.error.HTTPError as e:         # status code only: the full text could hold the secret address
+                    log("Home Assistant: HTTPError", e.code)
+                    time.sleep(0.3)
+                except Exception as e:  # noqa: BLE001
                     log("Home Assistant:", type(e).__name__)
                     time.sleep(0.3)
 
@@ -64,6 +68,7 @@ class Server:
         self.guests = threading.BoundedSemaphore(MOST_GUESTS)
 
     def listen(self, port):
+        threading.Thread(target=self._away_watchdog, daemon=True).start()
         with socket.create_server(("0.0.0.0", port)) as s:
             log(f"Paneturner {__version__} is waiting for the mirror")
             while True:
@@ -72,6 +77,15 @@ class Server:
                     threading.Thread(target=self.guest, args=(sock,), daemon=True).start()
                 else:
                     sock.close()
+
+    def _away_watchdog(self):
+        while True:
+            time.sleep(5)
+            if self.one_at_a_time.acquire(blocking=False):
+                try:
+                    self.watcher.check_away()
+                finally:
+                    self.one_at_a_time.release()
 
     def guest(self, sock):
         try:
@@ -91,7 +105,7 @@ class Server:
                         self.pictures(line)
                     finally:
                         self.current = None
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             log("connection ended:", type(e).__name__, e)
         finally:
             self.guests.release()
@@ -128,7 +142,8 @@ def settings():
     key, webhook = os.environ.get("PANETURNER_KEY", ""), os.environ.get("PANETURNER_WEBHOOK", "")
     if len(key) < 32:
         sys.exit("PANETURNER_KEY is missing or shorter than 32 characters. Make one with: openssl rand -hex 32")
-    if urllib.parse.urlsplit(webhook).scheme not in ("http", "https"):
+    parsed = urllib.parse.urlsplit(webhook)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
         sys.exit("PANETURNER_WEBHOOK must be the http(s) address of the Home Assistant webhook")
     rotate = os.environ.get("PANETURNER_ROTATE", "270")
     if rotate not in ("0", "90", "180", "270"):
@@ -144,9 +159,16 @@ def main():
     threading.Thread(target=statistics, args=(watcher,), daemon=True).start()
 
     def save_numbers(*_):
-        with open("/tmp/numbers.json", "w") as f:
-            json.dump(list(watcher.numbers), f)
-        log("body numbers written to /tmp/numbers.json")
+        try:
+            snapshot = list(watcher.numbers.copy())
+            tmp = "/tmp/numbers.json.tmp"
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as f:
+                json.dump(snapshot, f)
+            os.replace(tmp, "/tmp/numbers.json")
+            log("body numbers written to /tmp/numbers.json")
+        except Exception as e:  # noqa: BLE001
+            log("could not write body numbers:", type(e).__name__)
 
     if hasattr(signal, "SIGUSR1"):
         signal.signal(signal.SIGUSR1, save_numbers)

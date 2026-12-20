@@ -69,7 +69,7 @@ See [SECURITY.md](SECURITY.md) for what is and is not protected.
    ```yaml
    paneturner_webhook: paneturner-<your random name>
    ```
-4. If your display is not called `mirror` in Lemon Glass Panes, replace the name in the package. The top of the file says how.
+4. If your display is not called `mirror` in Lemon Glass Panes, replace the name in both `paneturner.yaml` and `dashboard.yaml`. The top of each file says how.
 5. Restart Home Assistant.
 6. Add the settings page: **Settings > Dashboards > Add dashboard > New dashboard from scratch**. Open it, choose **Edit > ⋮ > Raw configuration editor** and paste [`home-assistant/dashboard.yaml`](home-assistant/dashboard.yaml).
 
@@ -98,6 +98,7 @@ The build downloads Google's MoveNet model and checks that it is exactly the fil
    adb install -r -g paneturner.apk
    adb shell am startservice -n io.github.singergiant.paneturner/.EyeService --es host <server address> --ei port 18097 --es key <your key>
    ```
+   *(Tip: prefix the `am startservice` command with a space in bash/zsh—or clear your shell history afterwards—so the key is not saved in your command history.)*
 
 `docker logs paneturner` now says `mirror connected`. Stand where you can see yourself from the hips up, let your arms hang for a second, and swipe. The app remembers its settings and starts again by itself after a power cut.
 
@@ -119,7 +120,21 @@ actions:
     target: {entity_id: light.bedroom}
 ```
 
-`input_boolean.paneturner_someone_there` is on while somebody stands in view and goes off about 20 seconds after they leave.
+`input_boolean.paneturner_someone_there` is on while somebody stands in view and goes off about 20 seconds after they leave. Since Lemon Glass Panes' built-in presence detection must be off, you can use it to dim the display when nobody is around:
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: input_boolean.paneturner_someone_there
+actions:
+  - action: number.set_value
+    target: {entity_id: number.glass_panes_mirror_brightness}
+    data:
+      value: "{{ 75 if is_state('input_boolean.paneturner_someone_there', 'on') else 0 }}"
+```
+
+> [!TIP]
+> On a Gen 1 Lululemon Studio Mirror, dim the backlight (`number.glass_panes_mirror_brightness`) rather than switching the screen completely off (`switch.glass_panes_mirror_screen`): cutting the panel on a Gen 1 can wake it with horizontal lines that require a power cycle to clear.
 
 ## When something does not work
 

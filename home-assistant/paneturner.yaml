@@ -92,6 +92,7 @@ template:
             {% endfor %}
             {{ ns.pages }}
       # Like turning a paper page: the page that lies on the right comes in when you swipe to the left.
+      # Blank uses U+200B (zero-width space) because Lemon Glass Panes draws an empty sensor state as "-".
       - name: Paneturner left label
         unique_id: paneturner_left_label
         icon: mdi:arrow-left
@@ -170,8 +171,8 @@ automation:
         target: {entity_id: input_text.paneturner_last_gesture}
         data:
           value: >-
-            {{ ('Swipe ' ~ way if kind == 'swipe' else 'Hand raised' if kind == 'raise' else 'Possible swipe') ~ ', ' ~ hand ~ ' hand, '
-               ~ now().strftime('%H:%M:%S') ~ ': ' ~ ('counted' if why == 'ok' else 'not counted, ' ~ why) }}
+            {{ (('Swipe ' ~ way if kind == 'swipe' else 'Hand raised' if kind == 'raise' else 'Possible swipe') ~ ', ' ~ hand ~ ' hand, '
+               ~ now().strftime('%H:%M:%S') ~ ': ' ~ ('counted' if why == 'ok' else 'not counted, ' ~ why))[:120] }}
       - condition: template
         value_template: "{{ why == 'ok' }}"
       # For your own automations: trigger on the event paneturner_gesture.
@@ -212,10 +213,12 @@ automation:
         entity_id: select.glass_panes_mirror
         attribute: options
     variables:
-      panes: "{{ (state_attr('select.glass_panes_mirror', 'options') or []) | reject('in', ['house', 'mirror', 'video']) | list }}"
+      panes: "{{ (state_attr('select.glass_panes_mirror', 'options') or []) | list }}"
+      # Skip Lemon Glass Panes' built-in sample panes for the first auto-fill, while still letting you pick them.
+      initial_panes: "{{ (panes | reject('in', ['house', 'mirror', 'video']) | list) or panes }}"
       saved: >-
         {% set s = states('input_text.paneturner_saved_pages') %}
-        {{ s.split(',') if ',' in s else (panes + [''] * 6)[:6] }}
+        {{ ((s.split(',') if ',' in s else initial_panes) + [''] * 6)[:6] }}
     conditions:
       - condition: template
         value_template: "{{ panes | length > 0 }}"
@@ -264,5 +267,8 @@ automation:
         data:
           value: >-
             {% set ns = namespace(all=[]) %}
-            {% for n in range(1, 7) %}{% set ns.all = ns.all + [states('input_select.paneturner_page_' ~ n) | replace('Not used', '')] %}{% endfor %}
+            {% for n in range(1, 7) %}
+              {% set v = states('input_select.paneturner_page_' ~ n) %}
+              {% set ns.all = ns.all + ['' if v in ['Not used', 'unknown', 'unavailable'] else v] %}
+            {% endfor %}
             {{ ns.all | join(',') }}

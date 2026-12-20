@@ -1,4 +1,5 @@
 """Scripted hands: ten looks a second with noise and one look in five lost, as from a real camera."""
+import itertools
 import random
 
 import pytest
@@ -18,7 +19,7 @@ def play(right, left, seed, lose=0.2):
         return way + [(20, *way[-1][1:])]
 
     def at(way):
-        for a, b in zip(way, way[1:]):
+        for a, b in itertools.pairwise(way):
             if a[0] <= t < b[0]:
                 f = (t - a[0]) / (b[0] - a[0])
                 return tuple(a[k] + (b[k] - a[k]) * f + rnd.gauss(0, 4) for k in (1, 2))

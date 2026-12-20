@@ -24,7 +24,7 @@ def server(handle, key=KEY):
         with sock, s:
             try:
                 handle(link.accept(sock, key, 2))
-            except Exception as e:
+            except OSError as e:
                 errors.append(e)
     thread = threading.Thread(target=run, daemon=True)
     thread.start()
@@ -112,7 +112,7 @@ def test_the_real_app_code_speaks_the_same_language(tmp_path):
 
     def probe_run(port, key):
         return subprocess.run(["java", "-cp", str(tmp_path), "io.github.singergiant.paneturner.LinkProbe", str(port), key],
-                              capture_output=True, text=True, timeout=30)
+                              check=False, capture_output=True, text=True, timeout=30)
     port, _, _ = server(echo_length)
     assert probe_run(port, KEY.decode()).stdout.split() == ["0", "1", "50000", "3"]
     port, errors, thread = server(echo_length)

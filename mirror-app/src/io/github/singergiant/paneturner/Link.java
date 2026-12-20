@@ -8,6 +8,7 @@ import javax.crypto.spec.*;
 /** The app's end of the encrypted line. The server's end, with the full description, is server/paneturner/link.py. */
 final class Link {
     private static final int TAG = 16;
+    private static final SecureRandom RANDOM = new SecureRandom();
     private final DataInputStream in;
     private final DataOutputStream out;
     private final SecretKeySpec up, down;
@@ -21,7 +22,7 @@ final class Link {
         in.readFully(hello);
         if (!new String(hello, "US-ASCII").equals("PTN1")) throw new IOException("not a Paneturner server");
         in.readFully(both, 0, 16);
-        new SecureRandom().nextBytes(mine);
+        RANDOM.nextBytes(mine);
         System.arraycopy(mine, 0, both, 16, 16);
         byte[] k = key.getBytes("UTF-8");
         out.write(mine); out.write(mac(k, "app", both)); out.flush();

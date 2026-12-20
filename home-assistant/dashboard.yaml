@@ -1,5 +1,6 @@
 # The settings page. In Home Assistant: Settings > Dashboards > Add dashboard > New dashboard from scratch,
 # open it, then Edit > three dots > Raw configuration editor, and paste this whole file.
+# If your display is not called "mirror" in Lemon Glass Panes, replace select.glass_panes_mirror below.
 views:
   - title: Paneturner
     type: sections

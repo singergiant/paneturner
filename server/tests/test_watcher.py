@@ -57,9 +57,37 @@ def test_presence_comes_goes_and_is_repeated(clock):
     assert waits[0] == w.IDLE and waits[5] == 0 and waits[-1] == w.IDLE
 
 
-def test_black_pictures_ask_for_a_new_camera(clock):
-    _, _, waits = play(clock, [points(0, 0)] * 15, picture=jpeg(kind="black"))
-    assert waits[-1] == w.BROKEN and waits.count(w.BROKEN) == 1
+def test_black_pictures_ask_for_a_new_camera_then_stop_hammering(clock):
+    _, _, waits = play(clock, [points(0, 0)] * (15 * (w.MAX_BROKEN + 2)), picture=jpeg(kind="black"))
+    assert waits.count(w.BROKEN) == w.MAX_BROKEN
+    assert waits[-1] == w.IDLE
+
+
+def test_broken_streak_resets_after_good_picture(clock):
+    told = []
+    eye = w.Watcher(lambda rgb: points(-1.5, -1.5), told.append)
+    black, good = jpeg(kind="black"), jpeg()
+    for _ in range(15 * (w.MAX_BROKEN + 1)):
+        eye.picture(black)
+        clock[0] += 0.5
+    assert eye.picture(good) != w.BROKEN
+    assert eye.broken_streak == 0
+
+
+def test_new_connection_resets_counters_and_check_away_clears_presence(clock):
+    told = []
+    eye = w.Watcher(lambda rgb: points(-1.5, -1.5), told.append)
+    for _ in range(5):
+        eye.picture(jpeg())
+        clock[0] += 0.2
+    assert eye.there is True
+    eye.dull = 14
+    eye.new_connection()
+    assert eye.dull == 0 and eye.in_a_row == 0
+    clock[0] += w.AWAY_AFTER + 1
+    eye.check_away()
+    assert eye.there is False
+    assert [m["on"] for m in told if m["event"] == "presence"] == [False, True, False]
 
 
 def test_pictures_are_not_kept(clock):
@@ -75,5 +103,5 @@ def test_only_sensible_jpegs_are_opened():
     png = io.BytesIO()
     Image.new("RGB", (10, 10)).save(png, "PNG")
     for junk in (b"", b"not a picture", png.getvalue()):
-        with pytest.raises(Exception):
+        with pytest.raises(OSError):
             eye.picture(junk)

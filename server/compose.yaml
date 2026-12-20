@@ -8,7 +8,7 @@ services:
     # The address of this server on your home network. Never forward this port to the internet.
     ports: ["${PANETURNER_BIND:?set PANETURNER_BIND in .env}:18097:18097"]
     read_only: true
-    tmpfs: [/tmp]
+    tmpfs: ["/tmp:size=16m,noexec,nosuid"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 400m

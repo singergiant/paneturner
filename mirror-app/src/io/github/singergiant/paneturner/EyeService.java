@@ -29,27 +29,38 @@ public class EyeService extends Service {
     private Handler camHandler;
     private Camera cam;                         // only touched on camThread
     private SurfaceTexture texture;
-    private final Object lock = new Object();
+    private final Object lock = new Object(), powerLock = new Object();
     private byte[] frame = new byte[W * H * 3 / 2];
     private boolean want, fresh;
     private volatile Socket socket;
     private PowerManager.WakeLock wake;
     private WifiManager.WifiLock wifi;
 
+    private static final class Buffer extends ByteArrayOutputStream {
+        Buffer(int size) { super(size); }
+        byte[] raw() { return buf; }
+    }
+
     @Override public IBinder onBind(Intent i) { return null; }
 
     @Override public int onStartCommand(Intent i, int flags, int id) {
-        if (i != null && i.hasExtra("host")) {
-            getSharedPreferences("eye", 0).edit().putString("host", i.getStringExtra("host"))
-                .putInt("port", i.getIntExtra("port", 18097)).putString("key", i.getStringExtra("key")).commit();
+        if (i != null && (i.hasExtra("host") || i.hasExtra("port") || i.hasExtra("key"))) {
+            SharedPreferences.Editor ed = getSharedPreferences("eye", 0).edit();
+            if (i.hasExtra("host")) ed.putString("host", i.getStringExtra("host"));
+            if (i.hasExtra("port")) ed.putInt("port", i.getIntExtra("port", 18097));
+            if (i.hasExtra("key")) ed.putString("key", i.getStringExtra("key"));
+            ed.commit();
             Log.i(TAG, "settings saved");
             close(socket);                      // reconnect with the new settings
+            if (worker != null) worker.interrupt();
         }
         if (worker == null) {
             startForeground(1, new Notification.Builder(this).setSmallIcon(android.R.drawable.ic_menu_camera)
                 .setContentTitle("Paneturner").setPriority(Notification.PRIORITY_MIN).build());
             wake = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, TAG);
+            wake.setReferenceCounted(false);
             wifi = ((WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE)).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, TAG);
+            wifi.setReferenceCounted(false);
             camThread = new HandlerThread("eye-camera"); camThread.start(); camHandler = new Handler(camThread.getLooper());
             alive = true;
             worker = new Thread(new Runnable() { public void run() { work(); } }, "eye-sender"); worker.start();
@@ -58,24 +69,31 @@ public class EyeService extends Service {
     }
 
     @Override public void onDestroy() {
-        alive = false; close(socket); worker.interrupt();
-        closeCamera(); camThread.quitSafely();
+        alive = false; close(socket);
+        if (worker != null) worker.interrupt();
+        if (camHandler != null) closeCamera();
+        if (camThread != null) camThread.quitSafely();
+        release();
     }
 
     private void work() {
-        int fails = 0;
+        int fails = 0; boolean loggedMissing = false;
         while (alive) {
             SharedPreferences p = getSharedPreferences("eye", 0);
             String host = p.getString("host", null), key = p.getString("key", null);
-            if (host != null && key != null) {
+            if (host != null && !host.isEmpty() && key != null && !key.isEmpty()) {
+                loggedMissing = false;
                 long began = SystemClock.elapsedRealtime();
                 try { session(host, p.getInt("port", 18097), key); }
                 catch (Exception e) { Log.w(TAG, "connection: " + e.getClass().getSimpleName() + " " + e.getMessage()); }
                 close(socket); socket = null;
                 fails = SystemClock.elapsedRealtime() - began > 30000 ? 0 : fails + 1;
                 if (fails >= 2) { closeCamera(); release(); }      // a short Wi-Fi drop keeps the camera; a stopped server frees it
+                nap(fails < 2 ? 500 : 5000);
+            } else {
+                if (!loggedMissing) { Log.i(TAG, "waiting for host and key"); loggedMissing = true; }
+                nap(5000);
             }
-            nap(fails < 2 ? 500 : 5000);
         }
         release();
     }
@@ -85,20 +103,19 @@ public class EyeService extends Service {
         s.connect(new InetSocketAddress(host, port), 4000); s.setSoTimeout(5000); s.setTcpNoDelay(true);
         Link line = new Link(s.getInputStream(), s.getOutputStream(), key);
         Log.i(TAG, "connected");
-        if (!wake.isHeld()) wake.acquire();
-        if (!wifi.isHeld()) wifi.acquire();
+        acquire();
         openCamera();
-        byte[] mine = new byte[frame.length]; ByteArrayOutputStream jpeg = new ByteArrayOutputStream(60000);
+        byte[] mine = new byte[frame.length]; Buffer jpeg = new Buffer(60000);
         Rect all = new Rect(0, 0, W, H); long sent = 0, t0 = SystemClock.elapsedRealtime(); int misses = 0;
         while (alive) {
             if (!take(mine)) {
                 // no picture for 4 s: an empty message keeps the line open, and the camera is opened again
                 line.send(new byte[0], 0); line.receiveInt();
-                Log.w(TAG, "no picture from the camera, reopening"); closeCamera(); nap(Math.min(30000, 1000 << Math.min(5, misses++))); openCamera(); s.setSoTimeout(5000);
+                Log.w(TAG, "no picture from the camera, reopening"); closeCamera(); nap(Math.min(30000, 1000 << Math.min(5, misses++))); openCamera();
                 continue;
             }
             jpeg.reset(); new YuvImage(mine, ImageFormat.NV21, W, H, null).compressToJpeg(all, QUALITY, jpeg);
-            line.send(jpeg.toByteArray(), jpeg.size());
+            line.send(jpeg.raw(), jpeg.size());
             int wait = line.receiveInt(); misses = 0;
             if (wait < 0) { Log.w(TAG, "server says the picture is broken, reopening"); closeCamera(); nap(1500); openCamera(); }
             else if (wait > 0) nap(Math.min(wait, 3000));
@@ -155,7 +172,8 @@ public class EyeService extends Service {
         Log.i(TAG, "camera closed");
     }
 
-    private void release() { if (wake.isHeld()) wake.release(); if (wifi.isHeld()) wifi.release(); }
+    private void acquire() { synchronized (powerLock) { if (wake != null && !wake.isHeld()) wake.acquire(); if (wifi != null && !wifi.isHeld()) wifi.acquire(); } }
+    private void release() { synchronized (powerLock) { if (wake != null && wake.isHeld()) wake.release(); if (wifi != null && wifi.isHeld()) wifi.release(); } }
     private static void close(Socket s) { if (s != null) try { s.close(); } catch (IOException e) { } }
     private static void nap(long ms) { try { Thread.sleep(ms); } catch (InterruptedException e) { } }
 }

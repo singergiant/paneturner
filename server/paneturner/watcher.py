@@ -13,6 +13,7 @@ AWAY_AFTER = 20.0       # seconds without a person before "nobody is there"
 REPEAT = 300.0          # say again who is there this often, in case Home Assistant was restarted
 IDLE = 400              # ms between pictures while nobody is there
 BROKEN = -1             # answer: this picture is broken, open the camera again
+MAX_BROKEN = 3          # stop reopening the camera after this many blank streaks (e.g. a pitch-black room)
 LARGEST_SIDE = 1920
 
 
@@ -22,7 +23,7 @@ class Watcher:
         self.turns = {0: 0, 90: -1, 180: 2, 270: 1}[rotate]
         self.there = None
         self.told = self.seen = self.noted = -1e9
-        self.in_a_row = self.dull = 0
+        self.in_a_row = self.dull = self.broken_streak = 0
         self.count, self.busy = 0, 0.0
         self.numbers = collections.deque(maxlen=12000)      # about 20 minutes, body numbers only
         self.new_connection()
@@ -30,15 +31,30 @@ class Watcher:
     def new_connection(self):
         self.raise_rule, self.swipe_rule = RaiseRule(), SwipeRule()
         self.crop = None
+        self.in_a_row = self.dull = self.broken_streak = 0
+
+    def check_away(self, t=None):
+        """Clear presence when the mirror stays disconnected past AWAY_AFTER."""
+        t = time.monotonic() if t is None else t
+        if self.there and t - self.seen >= AWAY_AFTER:
+            self.there, self.told = False, t
+            self.tell({"event": "presence", "on": False})
 
     def picture(self, jpeg):
         """One picture in, milliseconds to wait before the next one out (or BROKEN)."""
         t = time.monotonic()
         image = self._open(jpeg)
-        self.dull = self.dull + 1 if image[::8, ::8].std() < 2 else 0
+        if image[::8, ::8].std() < 0.5:
+            self.dull += 1
+        else:
+            self.dull = self.broken_streak = 0
         if self.dull >= 15:
             self.dull = 0
-            return BROKEN
+            self._presence(-100, t)
+            if self.broken_streak < MAX_BROKEN:
+                self.broken_streak += 1
+                return BROKEN
+            return IDLE
         h, w = image.shape[:2]
         crop = self.crop or pose.whole_picture(w, h)
         p = pose.Pose(self.model(pose.sample(image, crop)), w, h, crop)
@@ -50,10 +66,10 @@ class Watcher:
         return 0 if self.in_a_row or t - self.seen < 5 else IDLE
 
     def _open(self, jpeg):
-        image = Image.open(io.BytesIO(jpeg), formats=["JPEG"])
-        if max(image.size) > LARGEST_SIDE:              # checked before anything is unpacked
-            raise ValueError("picture too large")
-        return np.rot90(np.asarray(image.convert("RGB")), self.turns)
+        with Image.open(io.BytesIO(jpeg), formats=["JPEG"]) as image:
+            if max(image.size) > LARGEST_SIDE:              # checked before anything is unpacked
+                raise ValueError("picture too large")
+            return np.rot90(np.asarray(image.convert("RGB")), self.turns)
 
     def _gestures(self, p, now, t):
         width = p.width()
